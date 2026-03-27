@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>GED Solar System Jeopardy</title>
+<style>
+body{
+margin:0;
+font-family:'Segoe UI',sans-serif;
+background:radial-gradient(circle at top,#0b1d3a,#000814);
+color:white;
+}
+
+h1{
+text-align:center;
+margin-top:20px;
+}
+
+#host{
+text-align:center;
+color:#f4d03f;
+margin-bottom:10px;
+font-weight:bold;
+}
+
+#topBar{
+display:flex;
+justify-content:center;
+gap:30px;
+margin-bottom:10px;
+}
+
+#score,#timer{
+padding:6px 15px;
+border-radius:20px;
+font-weight:bold;
+}
+
+#score{background:#16a085;}
+#timer{background:#e74c3c;}
+
+#board{
+display:grid;
+grid-template-columns:repeat(6,1fr);
+gap:6px;
+max-width:1200px;
+margin:20px auto;
+padding:10px;
+}
+
+.category{
+background:#0a1931;
+padding:14px;
+font-weight:bold;
+text-align:center;
+}
+
+.tile{
+background:#001f54;
+padding:28px 5px;
+cursor:pointer;
+font-size:22px;
+border-radius:6px;
+transition:.2s;
+text-align:center;
+}
+
+.tile:hover{
+transform:scale(1.08);
+background:#003566;
+}
+
+.used{
+background:#222 !important;
+cursor:default;
+}
+
+/* Daily Double */
+#dailyOverlay{
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:black;
+display:none;
+justify-content:center;
+align-items:center;
+flex-direction:column;
+z-index:3000;
+animation:pulse 0.5s infinite alternate;
+}
+
+@keyframes pulse{
+0%{background:black;}
+100%{background:#4b0082;}
+}
+
+#dailyOverlay h1{
+font-size:70px;
+color:#f4d03f;
+}
+
+#modal{
+position:fixed;
+top:0;
+left:0;
+width:100%;
+height:100%;
+background:rgba(0,0,0,.95);
+display:none;
+justify-content:center;
+align-items:center;
+z-index:2000;
+}
+
+#modalContent{
+background:white;
+color:#1f2d3d;
+width:90%;
+max-width:800px;
+padding:25px;
+border-radius:10px;
+}
+
+.choice{
+background:#e8f1ff;
+padding:12px;
+margin:8px 0;
+border-radius:6px;
+cursor:pointer;
+}
+
+.choice:hover{background:#cce0ff;}
+
+.correct{background:#c8f7c5 !important;}
+.incorrect{background:#ffcccc !important;}
+
+button{
+margin-top:10px;
+padding:8px 18px;
+border:none;
+background:#0b132b;
+color:white;
+border-radius:6px;
+cursor:pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🌌 GED Solar System Jeopardy</h1>
+<div id="host">Think like a scientist. Use evidence.</div>
+
+<div id="topBar">
+<div id="score">Score: $0</div>
+<div id="timer">Time: 10</div>
+</div>
+
+<div id="board"></div>
+
+<div id="dailyOverlay">
+<h1>🌟 DAILY DOUBLE 🌟</h1>
+<p>Points will be doubled!</p>
+</div>
+
+<div id="modal">
+<div id="modalContent">
+<h2 id="questionTitle"></h2>
+<div id="choices"></div>
+<button onclick="closeModal()">Back to Board</button>
+</div>
+</div>
+
+<script>
+
+let score=0;
+let timer=10;
+let timerInterval=null;
+
+const categories=[
+"Inner Planets",
+"Outer Planets",
+"Gravity & Motion",
+"Moons & Rings",
+"Data & Evidence",
+"Scientific Reasoning"
+];
+
+const values=[100,200,300,400,500];
+
+const questionBank={
+
+"Inner Planets":[
+{q:"Which planet has the hottest surface temperature?",a:["Mercury","Venus","Mars","Earth"],c:1},
+{q:"Why is Mars red?",a:["Iron oxide","Water vapor","Methane","Ice"],c:0}
+],
+
+"Outer Planets":[
+{q:"Which planet is known for its Great Red Spot?",a:["Saturn","Neptune","Jupiter","Uranus"],c:2},
+{q:"Which outer planet has the most visible ring system?",a:["Jupiter","Neptune","Saturn","Mars"],c:2}
+],
+
+"Gravity & Motion":[
+{q:"What force keeps planets in orbit around the Sun?",a:["Magnetism","Wind","Gravity","Friction"],c:2},
+{q:"Kepler's laws describe what?",a:["Evolution","Planet motion","Weather","Electricity"],c:1}
+],
+
+"Moons & Rings":[
+{q:"Which moon has active volcanoes?",a:["Europa","Titan","Io","Ganymede"],c:2},
+{q:"Saturn’s rings are mostly made of:",a:["Gas","Rock & ice","Dust only","Liquid metal"],c:1}
+],
+
+"Data & Evidence":[
+{q:"If a planet reflects very little light, what can you infer?",a:["High albedo","Low albedo","High gravity","Low mass"],c:1},
+{q:"A longer orbital period suggests the planet is:",a:["Closer to Sun","Farther from Sun","Smaller","Hotter"],c:1}
+],
+
+"Scientific Reasoning":[
+{q:"Why is Pluto classified as a dwarf planet?",a:["Too hot","Too small to clear orbit","Too far","No moons"],c:1},
+{q:"Why are gas giants less dense than rocky planets?",a:["More iron","Mostly gas","More water","Less gravity"],c:1}
+]
+
+};
+
+let dailyIndex=Math.floor(Math.random()*30);
+
+function buildBoard(){
+const board=document.getElementById("board");
+board.innerHTML="";
+let tileCount=0;
+
+categories.forEach(cat=>{
+let div=document.createElement("div");
+div.className="category";
+div.innerText=cat;
+board.appendChild(div);
+});
+
+values.forEach(v=>{
+categories.forEach(cat=>{
+let tile=document.createElement("div");
+tile.className="tile";
+tile.innerText="$"+v;
+
+let currentIndex=tileCount;
+
+tile.onclick=function(){
+if(tile.classList.contains("used")) return;
+tile.classList.add("used");
+
+if(currentIndex===dailyIndex){
+triggerDaily(v,cat);
+}else{
+openQuestion(v,false,cat);
+}
+};
+
+board.appendChild(tile);
+tileCount++;
+});
+});
+}
+
+function triggerDaily(value,cat){
+const overlay=document.getElementById("dailyOverlay");
+overlay.style.display="flex";
+setTimeout(()=>{
+overlay.style.display="none";
+openQuestion(value,true,cat);
+},2500);
+}
+
+function openQuestion(value,isDaily,cat){
+resetTimer();
+
+const pool=questionBank[cat];
+const randomQ=pool[Math.floor(Math.random()*pool.length)];
+
+document.getElementById("modal").style.display="flex";
+document.getElementById("questionTitle").innerText=randomQ.q;
+
+const choicesDiv=document.getElementById("choices");
+choicesDiv.innerHTML="";
+
+randomQ.a.forEach((choice,index)=>{
+let div=document.createElement("div");
+div.className="choice";
+div.innerText=choice;
+
+div.onclick=function(){
+clearInterval(timerInterval);
+
+if(index===randomQ.c){
+div.classList.add("correct");
+score+=isDaily?value*2:value;
+document.getElementById("host").innerText="Correct!";
+}else{
+div.classList.add("incorrect");
+score-=value;
+document.getElementById("host").innerText="Review the concept.";
+}
+
+updateScore();
+};
+
+choicesDiv.appendChild(div);
+});
+}
+
+function resetTimer(){
+clearInterval(timerInterval);
+timer=10;
+document.getElementById("timer").innerText="Time: "+timer;
+
+timerInterval=setInterval(()=>{
+timer--;
+document.getElementById("timer").innerText="Time: "+timer;
+
+if(timer<=0){
+clearInterval(timerInterval);
+closeModal();
+}
+},1000);
+}
+
+function updateScore(){
+document.getElementById("score").innerText="Score: $"+score;
+}
+
+function closeModal(){
+clearInterval(timerInterval);
+document.getElementById("modal").style.display="none";
+document.getElementById("host").innerText="Choose your next tile.";
+}
+
+buildBoard();
+
+</script>
+
+</body>
+</html>
